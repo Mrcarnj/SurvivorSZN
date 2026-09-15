@@ -114,14 +114,26 @@ export async function scoreWeekOnDb(
     return r === "L" || r === "T" || r === undefined;
   });
 
-  // stamp each pick's result for the season grid
+  // Stamp each pick's result for the season grid.
+  //
+  // This is the one write here that can fail on its own: it updates `picks`
+  // after lock, which the picks_rules trigger used to reject outright
+  // (migration 0011). Failures used to be swallowed, so the grid quietly
+  // stayed blank while the lives were deducted correctly — count them and say
+  // so instead, because a scored week with no results is worth knowing about.
+  let stampFailed = 0;
+  let stampError: string | null = null;
   for (const [userId, teamId] of pickBy) {
-    await admin
+    const { error } = await admin
       .from("picks")
       .update({ result: outcome.get(teamId) ?? "L" })
       .eq("season", SEASON)
       .eq("week", week)
       .eq("user_id", userId);
+    if (error) {
+      stampFailed++;
+      stampError ??= error.message;
+    }
   }
 
   let message: string;
@@ -158,6 +170,11 @@ export async function scoreWeekOnDb(
       ? `${losers.length} player(s) lost a life.`
       : `Everyone survived week ${week}.`;
   }
+
+  if (stampFailed)
+    message +=
+      ` Warning: could not record the W/L on ${stampFailed} pick(s), so the` +
+      ` season grid will be blank for week ${week} (${stampError}).`;
 
   await admin
     .from("weeks")
