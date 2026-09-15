@@ -104,6 +104,11 @@ table.season thead th{font-family:"Big Shoulders Display",sans-serif;font-size:1
 table.season th.name-col{position:sticky;left:0;z-index:3;background:#07170E;text-align:left;padding-left:12px;
   font-family:"IBM Plex Sans",sans-serif;font-size:13px;font-weight:600;color:var(--chalk);min-width:132px;border-right:1px solid var(--line)}
 table.season thead th.name-col{z-index:4}
+/* .team is display:grid, so it is block-level and a fixed 34px wide: the cell's
+   text-align:center does nothing to it and it sits flush against the left edge.
+   Centre the chip itself. Everywhere else .team lives in a flex container,
+   where it is a flex item and this is a no-op. */
+table.season td .team{margin-inline:auto}
 td.cur,thead th.cur{background:rgba(245,192,67,.07)}
 .cell-x{color:rgba(241,237,226,.18)}
 .cell-nc{font-size:9.5px;font-weight:700;color:var(--brick);line-height:1.1}
