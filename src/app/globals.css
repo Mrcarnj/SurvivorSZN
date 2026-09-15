@@ -76,7 +76,14 @@ select,input,textarea{background:#07170E;color:var(--chalk);border:1px solid var
 .strike::before,.strike::after{content:"";position:absolute;left:12%;right:12%;top:50%;height:2px;background:var(--brick);opacity:.9}
 .strike::before{transform:rotate(45deg)}
 .strike::after{transform:rotate(-45deg)}
-.prow{display:grid;grid-template-columns:minmax(84px,1.05fr) minmax(0,1.5fr) auto;gap:12px;
+/* Every .prow is its own grid, so an `auto` lives column is measured per row:
+   a player on a bought-back life carries a coin AND a heart, making their
+   third column wider, which leaves less room for the two fr columns and slides
+   their pick chip sideways out of line with every other row (the header's
+   "Lives" was a third width again). Pin the column so all rows agree.
+   40px clears the widest content: coin 16 + 3 gap + heart 16. */
+.prow{--lives-col:40px;
+  display:grid;grid-template-columns:minmax(84px,1.05fr) minmax(0,1.5fr) var(--lives-col);gap:12px;
   align-items:center;padding:9px 12px;min-height:58px;border-bottom:1px solid rgba(241,237,226,.07)}
 .prow:last-child{border-bottom:0}
 .prow.hdr{min-height:0;padding:8px 12px;border-bottom:1px solid var(--line);font-size:11.5px;font-weight:600;color:var(--chalk-dim)}
@@ -89,7 +96,6 @@ select,input,textarea{background:#07170E;color:var(--chalk);border:1px solid var
 .nochoice{font-family:"Big Shoulders Display",sans-serif;font-size:17px;font-weight:700;color:var(--brick)}
 .tag{font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:20px;border:1px solid var(--line);color:var(--chalk-dim)}
 .tag.out{color:var(--brick);border-color:rgba(192,64,47,.5)}
-.tag.rebuy{color:var(--flag);border-color:rgba(245,192,67,.45)}
 .roster{display:grid;gap:12px;grid-template-columns:1fr}
 @media(min-width:760px){.roster{grid-template-columns:1fr 1fr}}
 .roster .head{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px solid var(--line)}
@@ -166,7 +172,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-si
 
   /* Player | lives on the first line, the pick underneath, so a team name
      never has to survive in a 90px column. */
-  .prow{grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:5px;padding:11px 12px}
+  .prow{grid-template-columns:minmax(0,1fr) var(--lives-col);column-gap:10px;row-gap:5px;padding:11px 12px}
   .prow .who{grid-column:1;grid-row:1}
   .prow .lives{grid-column:2;grid-row:1;align-self:center}
   .prow .pick{grid-column:1/-1;grid-row:2}

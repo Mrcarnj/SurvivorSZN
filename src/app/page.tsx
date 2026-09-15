@@ -133,12 +133,12 @@ export default async function ThisWeek() {
                 key={person.id}
                 className={`prow${out ? " out" : ""}${isYou ? " you" : ""}`}
               >
+                {/* No "eliminated" / "re-buy" tags: the row is dimmed and the
+                    pick blanked for an out player, and a bought-back life
+                    already shows as a coin in the Lives column. */}
                 <div className="who">
                   {person.display_name}
                   {isYou && " (you)"}
-                  <br />
-                  {out && <span className="tag out">eliminated</span>}
-                  {entry?.rebuy_used && <span className="tag rebuy"> re-buy</span>}
                 </div>
                 <div className="pick">{cell}</div>
                 <div className="lives">
