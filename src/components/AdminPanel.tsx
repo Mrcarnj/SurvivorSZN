@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   grantRebuy,
   scoreWeek,
@@ -46,7 +47,10 @@ export default function AdminPanel({
   const [log, setLog] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [emails, setEmails] = useState("");
-  const [pending, start] = useTransition();
+  const [busy, setBusy] = useState(false);
+  const [transition, start] = useTransition();
+  const router = useRouter();
+  const pending = busy || transition;
 
   const run = (fn: () => Promise<{ error?: string; message?: string; ok?: boolean }>) =>
     start(async () => {
@@ -55,15 +59,34 @@ export default function AdminPanel({
       const r = await fn();
       if (r.error) setErr(r.error);
       else setLog(r.message ?? "Done.");
+      // The server actions revalidate, but the game list and lives on this page
+      // are server-rendered — without this the numbers on screen stay stale and
+      // every button looks like it did nothing.
+      router.refresh();
     });
 
+  /**
+   * Route handlers, unlike server actions, don't revalidate anything. Refresh
+   * explicitly or the panel keeps showing the pre-sync scores.
+   */
   async function sync(path: string) {
     setErr(null);
     setLog("Working…");
-    const res = await fetch(path, { method: "POST" });
-    const json = await res.json();
-    if (!res.ok) setErr(json.error ?? "Sync failed");
-    else setLog(JSON.stringify(json));
+    setBusy(true);
+    try {
+      const res = await fetch(path, {
+        method: "POST",
+        headers: { accept: "application/json" },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) setErr(json.error ?? `Request failed (${res.status})`);
+      else setLog(json.message ?? json.skipped ?? json.note ?? JSON.stringify(json));
+      router.refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Request failed");
+    } finally {
+      setBusy(false);
+    }
   }
 
   const notFinal = games.filter((g) => g.status !== "final").length;
@@ -105,22 +128,34 @@ export default function AdminPanel({
           <p className="note">
             {games.length} games loaded · {notFinal} not final yet.
           </p>
-          <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn ghost" onClick={() => sync("/api/admin/sync-schedule?week=all")}>
-              Sync full season schedule
-            </button>
-            <button className="btn ghost" onClick={() => sync(`/api/admin/sync-schedule?week=${week}`)}>
-              Refresh week {week}
-            </button>
-          </div>
+          {/* The two-step the week runs on: pull the finals, look at them, then
+              settle the pool. The Tuesday cron does both in one pass. */}
           <div className="row" style={{ marginTop: 14 }}>
             <button
               className="btn"
-              disabled={pending || scored}
+              disabled={pending}
+              onClick={() => sync(`/api/cron/sync-scores?week=${week}&fetchOnly=1`)}
+            >
+              1 · Pull week {week} scores
+            </button>
+            <button
+              className="btn"
+              disabled={pending || scored || notFinal > 0}
               onClick={() => run(() => scoreWeek(week))}
             >
-              Score week {week}
+              2 · Score survivor for week {week}
             </button>
+          </div>
+          <p className="note" style={{ marginTop: 8 }}>
+            Step 1 hits the scores feed and updates the games below — nobody
+            loses a life. Step 2 applies the house rules, takes the lives, and
+            opens week {week + 1} with a fresh countdown.
+            {notFinal > 0 &&
+              !scored &&
+              ` Step 2 is held until all ${notFinal} remaining game(s) are final.`}
+          </p>
+
+          <div className="row" style={{ marginTop: 14 }}>
             <button
               className="btn danger"
               disabled={pending || scored}
@@ -133,6 +168,29 @@ export default function AdminPanel({
                 Reopen week
               </button>
             )}
+          </div>
+          {notFinal > 0 && !scored && (
+            <p className="note">
+              Force-scoring before the scores are pulled counts every pick as a
+              loss — run step 1 first.
+            </p>
+          )}
+
+          <div className="row" style={{ marginTop: 14 }}>
+            <button
+              className="btn ghost"
+              disabled={pending}
+              onClick={() => sync("/api/admin/sync-schedule?week=all")}
+            >
+              Sync full season schedule
+            </button>
+            <button
+              className="btn ghost"
+              disabled={pending}
+              onClick={() => sync(`/api/admin/sync-schedule?week=${week}`)}
+            >
+              Refresh week {week} matchups
+            </button>
           </div>
 
           <div style={{ marginTop: 16 }}>

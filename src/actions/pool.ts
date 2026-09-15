@@ -5,6 +5,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { SEASON } from "@/lib/pool";
 import { scoreWeekOnDb } from "@/lib/scoring";
+import { advanceToNextWeek } from "@/lib/schedule";
 
 async function me() {
   const sb = await supabaseServer();
@@ -179,13 +180,31 @@ export async function grantRebuy(userId: string) {
  */
 export async function scoreWeek(week: number, force = false) {
   await requireAdmin();
-  const result = await scoreWeekOnDb(supabaseAdmin(), week, force);
+  const admin = supabaseAdmin();
+  const result = await scoreWeekOnDb(admin, week, force);
   if ("error" in result) return result;
+
+  // Settling a week opens the next one. Re-pull its matchups and lock time so
+  // the countdown clock on the board restarts against the right kickoff —
+  // flex scheduling moves those, so the stored value can be stale.
+  let rolled = "";
+  try {
+    const next = await advanceToNextWeek(admin, week);
+    rolled = next.week
+      ? ` Week ${next.week} is now open (${next.games} games synced).`
+      : " That was the last week on the board.";
+  } catch (e) {
+    // The week is already scored and that must stand. A failed schedule pull
+    // is recoverable from the button above, so say so rather than throwing.
+    rolled = ` Week ${week} is scored, but pulling the next week's schedule failed: ${
+      e instanceof Error ? e.message : String(e)
+    }. Use "Sync full season schedule".`;
+  }
 
   revalidatePath("/");
   revalidatePath("/season");
   revalidatePath("/admin");
-  return { ok: true as const, message: result.message };
+  return { ok: true as const, message: result.message + rolled };
 }
 
 /**
