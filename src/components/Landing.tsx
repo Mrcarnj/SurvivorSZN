@@ -43,7 +43,7 @@ export default function Landing() {
           <div className="card box">
             <p className="note" style={{ marginTop: 0 }}>
               This is a private pool. Sign in with the email the commissioner has
-              on file — no password to remember.
+              on file and the pool password.
             </p>
             <div className="row" style={{ marginTop: 14 }}>
               <Link className="btn" href="/login">

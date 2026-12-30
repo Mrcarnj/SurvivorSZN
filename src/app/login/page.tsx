@@ -1,16 +1,35 @@
 "use client";
 
 import { useState } from "react";
+import { signInWithPoolPassword } from "@/actions/auth";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 export default function Login() {
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [sent, setSent] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"password" | "link" | null>(null);
+
+  async function signIn() {
+    setBusy("password");
+    setErr(null);
+    try {
+      const r = await signInWithPoolPassword(email, password);
+      if (r.ok) {
+        // Full load, so the server renders the board with the new session.
+        window.location.assign("/");
+        return;
+      }
+      setErr(r.error ?? "Couldn't sign you in.");
+    } catch {
+      setErr("Couldn't reach the server. Try again.");
+    }
+    setBusy(null);
+  }
 
   async function send() {
-    setBusy(true);
+    setBusy("link");
     setErr(null);
     const { error } = await supabaseBrowser().auth.signInWithOtp({
       email: email.trim().toLowerCase(),
@@ -18,7 +37,7 @@ export default function Login() {
         emailRedirectTo: `${process.env.NEXT_PUBLIC_SITE_URL ?? window.location.origin}/auth/callback`,
       },
     });
-    setBusy(false);
+    setBusy(null);
     if (error) setErr(error.message);
     else setSent(true);
   }
@@ -27,8 +46,7 @@ export default function Login() {
     <div className="wrap" style={{ maxWidth: 420, paddingTop: "clamp(40px, 12vh, 80px)" }}>
       <h1 style={{ fontSize: "clamp(28px, 9vw, 40px)", marginBottom: 6 }}>Hollydell Survivor Pool</h1>
       <p className="note" style={{ marginBottom: 20 }}>
-        Enter the email the commissioner has on file. We&apos;ll send a sign-in link — no
-        password to remember.
+        Enter the email the commissioner has on file and the pool password.
       </p>
 
       {sent ? (
@@ -37,25 +55,49 @@ export default function Login() {
         </div>
       ) : (
         <>
-          <input
-            type="email"
-            placeholder="you@example.com"
-            autoComplete="email"
-            inputMode="email"
-            autoCapitalize="none"
-            autoCorrect="off"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && send()}
-          />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              signIn();
+            }}
+          >
+            <input
+              type="email"
+              placeholder="you@example.com"
+              aria-label="Email"
+              autoComplete="username"
+              inputMode="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <input
+              type="password"
+              placeholder="Pool password"
+              aria-label="Pool password"
+              autoComplete="current-password"
+              style={{ marginTop: 12 }}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              className="btn"
+              style={{ marginTop: 12, width: "100%" }}
+              type="submit"
+              disabled={!!busy || !email.includes("@") || !password}
+            >
+              {busy === "password" ? "Signing in…" : "Sign in"}
+            </button>
+          </form>
           <button
-            className="btn"
+            className="btn ghost"
             style={{ marginTop: 12, width: "100%" }}
             type="button"
-            disabled={busy || !email.includes("@")}
+            disabled={!!busy || !email.includes("@")}
             onClick={send}
           >
-            {busy ? "Sending…" : "Email me a link"}
+            {busy === "link" ? "Sending…" : "Email me a link instead"}
           </button>
           {err && (
             <p className="err" style={{ marginTop: 10 }}>
