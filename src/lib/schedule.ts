@@ -61,6 +61,26 @@ export async function syncSchedule(
       return { synced: 0, weeksLocked: 0, unmatchedAbbrs, error: error.message };
   }
 
+  // When the NFL flexes a game to another day, Tank01 gives it a new gameID
+  // (the date is part of it), so the upsert above adds the moved game but
+  // leaves the old row behind. Nothing ever scores that row, so it sits
+  // "scheduled" forever and sync-scores never closes the week. Drop any
+  // unplayed game the feed no longer lists, but only for weeks the feed
+  // actually returned, so a partial or empty response can't wipe a week.
+  const fresh = new Map<number, string[]>();
+  for (const r of rows) fresh.set(r.week, [...(fresh.get(r.week) ?? []), r.game_id]);
+  for (const [wk, ids] of fresh) {
+    const { error } = await admin
+      .from("games")
+      .delete()
+      .eq("season", SEASON)
+      .eq("week", wk)
+      .neq("status", "final")
+      .not("game_id", "in", `(${ids.map((id) => `"${id}"`).join(",")})`);
+    if (error)
+      return { synced: rows.length, weeksLocked: 0, unmatchedAbbrs, error: error.message };
+  }
+
   // lock each week at its first kickoff
   const earliest = new Map<number, string>();
   for (const r of rows) {
